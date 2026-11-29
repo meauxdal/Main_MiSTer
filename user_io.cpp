@@ -2247,8 +2247,8 @@ int user_io_file_mount(const char *name, unsigned char index, char pre, int pre_
 	DisableIO();
 
 	// notify core of possible sd image change
-	if (!mac_mount_notice(index, writable))
-		spi_uio_cmd8(UIO_SET_SDSTAT, (1 << index) | (writable ? 0 : 0x80));
+	const uint16_t status = (1 << index) | (writable ? 0 : 0x80);
+	if (!mac_mount_notice(status)) spi_uio_cmd8(UIO_SET_SDSTAT, status);
 	return ret ? 1 : 0;
 }
 

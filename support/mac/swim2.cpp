@@ -1,25 +1,17 @@
 #include <stdio.h>
 #include <string.h>
-#include <strings.h>
 #include <sys/stat.h>
 
 #include "../../file_io.h"
 #include "../../user_io.h"
 #include "../../spi.h"
+#include "mac.h"
 #include "swim2.h"
 
 static const int swim2_slot = 6;
 static const uint16_t swim2_status = 0x08, swim2_result = 0x09;
 static bool eject_pending;
 static uint32_t eject_token;
-
-static bool is_swim2_core()
-{
-	return !strncasecmp(user_io_get_core_name(0), "macquadra605", 12) ||
-	       !strncasecmp(user_io_get_core_name(1), "macquadra605", 12) ||
-	       !strncasecmp(user_io_get_core_name(0), "maclc475", 8) ||
-	       !strncasecmp(user_io_get_core_name(1), "maclc475", 8);
-}
 
 struct swim2_request
 {
@@ -57,7 +49,7 @@ static void control_request(uint32_t token, uint16_t action)
 
 bool swim2_can_mount(int disk, bool eject)
 {
-	if (disk != swim2_slot || !is_swim2_core()) return true;
+	if (disk != swim2_slot || !is_mac_swim2()) return true;
 	swim2_request r = read_request();
 	if (r.magic != 0x5357) return true;
 	if (r.status == 0x0100 && r.slot == swim2_slot)
@@ -80,7 +72,7 @@ bool swim2_can_mount(int disk, bool eject)
 
 void swim2_poll()
 {
-	if (!is_swim2_core()) { eject_pending = false; return; }
+	if (!is_mac_swim2()) { eject_pending = false; return; }
 	if (!eject_pending) return;
 	swim2_request r = read_request(0x0c);
 	if (!control_valid(r) || r.token != eject_token)
@@ -95,7 +87,7 @@ void swim2_poll()
 
 bool swim2_retry()
 {
-	if (!is_swim2_core()) return false;
+	if (!is_mac_swim2()) return false;
 	swim2_request r = read_request(0x0c);
 	if (!control_valid(r) || (r.status & 0x21) != 1) return false;
 	if ((r.status & 0x14) == 0x14) control_request(r.token, 3);
@@ -104,16 +96,22 @@ bool swim2_retry()
 	return true;
 }
 
-static bool write_sector(fileTYPE *file, uint32_t lba, const uint8_t *data)
+static int sector_file_fd(fileTYPE *file, bool writing)
 {
-	if (!file || !file->filp || file->zip || file->type) return false;
+	if (!file || !file->filp || file->zip || file->type) return -1;
 	int fd = fileno(file->filp);
 	int flags = fcntl(fd, F_GETFL);
 	struct stat64 st;
-	if (flags < 0 || (flags & O_ACCMODE) == O_RDONLY || (flags & O_APPEND) ||
+	if (flags < 0 || (flags & O_ACCMODE) == (writing ? O_RDONLY : O_WRONLY) ||
 	    fstat64(fd, &st) || !S_ISREG(st.st_mode) || st.st_size != file->size ||
-	    st.st_size <= 0 || (st.st_size & 511) || lba >= uint64_t(st.st_size) / 512)
-		return false;
+	    st.st_size <= 0 || (writing && (flags & O_APPEND))) return -1;
+	return fd;
+}
+
+static bool write_sector(fileTYPE *file, uint32_t lba, const uint8_t *data)
+{
+	int fd = sector_file_fd(file, true);
+	if (fd < 0 || (file->size & 511) || lba >= uint64_t(file->size) / 512) return false;
 
 	clearerr(file->filp);
 	__off64_t offset = uint64_t(lba) * 512;
@@ -127,17 +125,10 @@ static bool write_sector(fileTYPE *file, uint32_t lba, const uint8_t *data)
 
 static bool read_sector(fileTYPE *file, uint32_t lba, uint8_t *data)
 {
-	if (!file || !file->filp || file->zip || file->type) return false;
-	int fd = fileno(file->filp);
-	int flags = fcntl(fd, F_GETFL);
-	struct stat64 st;
 	const uint64_t offset = uint64_t(lba) * 512;
-	if (flags < 0 || (flags & O_ACCMODE) == O_WRONLY ||
-	    fstat64(fd, &st) || !S_ISREG(st.st_mode) || st.st_size != file->size ||
-	    st.st_size <= 0 || offset >= uint64_t(st.st_size))
-		return false;
+	if (sector_file_fd(file, false) < 0 || offset >= uint64_t(file->size)) return false;
 
-	const uint64_t bytes = st.st_size;
+	const uint64_t bytes = file->size;
 	const uint64_t remaining = bytes - offset;
 	const bool dc42 = bytes == 409684 || bytes == 419284 || bytes == 819284 ||
 					  bytes == 838484 || bytes == 737364 || bytes == 1474644;
@@ -168,7 +159,7 @@ static bool read_sector(fileTYPE *file, uint32_t lba, uint8_t *data)
 int swim2_sd_service(int disk, fileTYPE *file, int op, uint64_t lba,
                      uint32_t size, int ack, int wide, uint64_t *cache_lba)
 {
-	if (disk != swim2_slot || (op != 1 && op != 2) || !is_swim2_core()) return 0;
+	if (disk != swim2_slot || (op != 1 && op != 2) || !is_mac_swim2()) return 0;
 
 	bool reading = op == 1;
 	swim2_request r = read_request(reading ? 0x0a : swim2_status);

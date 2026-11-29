@@ -10,6 +10,7 @@
 #include "mac_toolbox.h"
 
 void mac_init();
+bool is_mac_swim2();
 
 // Cores sharing the MacLC scsi.v target and its HPS features.
 char is_mac_scsi_family();
@@ -34,7 +35,7 @@ int mac_mount_hook(int index, const char *name, fileTYPE *f, int *writable);
 // hold the Apple IIe card (LC and Color Classic families), so slots 8 and up
 // reach the core. Returns 0 for other cores (caller sends
 // the generic one-byte notice).
-int mac_mount_notice(int index, int writable);
+int mac_mount_notice(uint16_t status);
 
 // Once per user_io_poll: announce the Toolbox slots to the core and run the
 // deferred CD work (SET NEXT CD remount, boot repulse). No-op for other cores.

@@ -33,6 +33,11 @@ char is_mac_scsi_family()
 	return type == 1;
 }
 
+bool is_mac_swim2()
+{
+	return is_core_named("macquadra605") || is_core_named("maclc475");
+}
+
 void mac_init()
 {
 	if (!strcasecmp(user_io_get_core_name(1), "MacII"))
@@ -47,8 +52,7 @@ void mac_init()
 	{
 		sd_service = mac_sd_service;
 		// The Quadra 605 and LC 475 also carry a SWIM II floppy slot.
-		core_poll = (is_core_named("macquadra605") || is_core_named("maclc475"))
-		    ? mac_swim2_poll : mac_poll;
+		core_poll = is_mac_swim2() ? mac_swim2_poll : mac_poll;
 	}
 }
 
@@ -57,8 +61,8 @@ char is_mac_scsi_optimized()
 	static int type = 0;
 	if (!type)
 	{
-		type = (is_core_named("macquadra800") || is_core_named("macquadra605")
-		    || is_core_named("maclc475") || is_core_named("macppc7300") || is_core_named("pippin")) ? 1 : 2;
+		type = (is_core_named("macquadra800") || is_mac_swim2()
+		    || is_core_named("macppc7300") || is_core_named("pippin")) ? 1 : 2;
 	}
 	return type == 1;
 }
@@ -87,10 +91,10 @@ static char is_mac_iie_host()
 // reads them (img_mounted <= io_din[VD:0]). The RO flag stays bit 7, so a
 // read-only mount also raises img_mounted[7]; the core must ignore bit 7
 // whenever another bit is set.
-int mac_mount_notice(int index, int writable)
+int mac_mount_notice(uint16_t status)
 {
 	if (!is_mac_iie_host()) return 0;
-	spi_uio_cmd16(UIO_SET_SDSTAT, (uint16_t)((1 << index) | (writable ? 0 : 0x80)));
+	spi_uio_cmd16(UIO_SET_SDSTAT, status);
 	return 1;
 }
 
