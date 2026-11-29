@@ -35,6 +35,7 @@ ht1080z: TRS-80 Model I
 Jupiter: Jupiter Ace
 MacII: Apple Macintosh II
 MacPlus: Apple Macintosh Plus
+MacPortable: Apple Macintosh Portable / PowerBook 100
 Minimig: Commodore Amiga
 MSX: MSX/MSX2/MSX2+/TurboR
 MultiComp: MultiComp (Z80/6502/6809)

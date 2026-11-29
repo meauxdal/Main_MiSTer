@@ -27,8 +27,9 @@ char is_mac_scsi_family()
 	static int type = 0;
 	if (!type)
 	{
-		type = (is_core_named("maclc") || is_core_named("macplus") || is_core_named("macquadra800")
-	    || is_core_named("macquadra605") || is_core_named("macppc7300") || is_core_named("pippin")) ? 1 : 2;
+		type = (is_core_named("maclc") || is_core_named("macplus") || is_core_named("macportable")
+		    || is_core_named("macquadra800") || is_core_named("macquadra605")
+		    || is_core_named("macppc7300") || is_core_named("pippin")) ? 1 : 2;
 	}
 	return type == 1;
 }
@@ -111,12 +112,14 @@ char is_mac_ring_eth()
 #define MAC_TOOLBOX_SLOT    3   // MacLC.sv VD_TOOLBOX
 #define MAC_CD_TOOLBOX_SLOT 5   // MacLC.sv VD_CD_TOOLBOX
 
-// Slot availability is not uniform across the family, so the gates split rather
-// than sharing one predicate. A wrong slot corrupts another device's stream:
-//   MacPlus   — has the CD-ROM slot but NOT the Toolbox slots. Its slot 3 is
-//               the second floppy, and it has no slot 5 at all (VDNUM = 5).
+// MacPlus and MacPortable use slot 3 for the second floppy. MacPortable
+// also uses slot 5 for the HD20. Both support the CD-ROM slot.
 static int mac_cd_ok(void)      { return is_mac_scsi_family(); }
-static int mac_toolbox_ok(void) { static int macplus = -1; if (macplus < 0) macplus = is_core_named("macplus"); return mac_cd_ok() && !macplus; }
+static int mac_toolbox_ok(void)
+{
+	static const bool has_toolbox_slots = !is_core_named("macplus") && !is_core_named("macportable");
+	return mac_cd_ok() && has_toolbox_slots;
+}
 
 int mac_toolbox_slot()    { return mac_toolbox_ok() ? MAC_TOOLBOX_SLOT    : -1; }
 int mac_cdrom_slot()      { return mac_cd_ok()      ? MAC_CDROM_SLOT      : -1; }
@@ -192,7 +195,9 @@ void mac_poll()
 	// the repulse. Gate it on the drive's own slot.
 	if (mac_cdrom_slot() >= 0) mac_cdrom_poll();
 
-	mac_eth_poll();
+	// The Portable has no host Ethernet window.
+	static const bool has_ethernet_window = !is_core_named("macportable");
+	if (has_ethernet_window) mac_eth_poll();
 	mac_disk_poll();
 }
 
