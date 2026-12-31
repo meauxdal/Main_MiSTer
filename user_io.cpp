@@ -470,9 +470,11 @@ static const char mlink_speed_labels[13][32] = { "110", "300", "600", "1200", "2
 static char defmra[1024] = {};
 static int boot0_loaded = 0;
 static int boot0_mounted = 0;
+static int bootrom_count = 4;
 
 static void parse_config()
 {
+	bootrom_count = 4;
 	static char str[1024];
 	static char ext[256];
 
@@ -498,6 +500,10 @@ static void parse_config()
 		{
 			while (p && *p)
 			{
+				// BOOTROM5..8 opts into numbered ROMs with a 16-bit file index.
+				if (!strncasecmp(p, "BOOTROM", 7) && p[7] >= '5' && p[7] <= '8' && (!p[8] || p[8] == ','))
+					bootrom_count = p[7] - '0';
+
 				if (!strncasecmp(p, "SS", 2))
 				{
 					char *end = 0;
@@ -1577,11 +1583,12 @@ void user_io_init(const char *path, const char *xml)
 						if (!is_cpc())
 						{
 							// check for multipart rom
-							for (char i = (boot0_loaded ? 1 : 0); i < 4; i++)
+							for (int i = (boot0_loaded ? 1 : 0); i < bootrom_count; i++)
 							{
 								if (is_n64() && i == 3) continue; // 64DD IPLs are loaded when an NDD is mounted.
 								sprintf(mainpath, "%s/boot%d.rom", home, i);
-								user_io_file_tx(mainpath, i << 6);
+								if (i < 4) user_io_file_tx(mainpath, i << 6);
+								else user_io_file_tx_a(mainpath, i << 6);
 							}
 						}
 
